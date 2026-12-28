@@ -105,8 +105,8 @@
 #' Dolado & Lütkepohl 1996) ensures validity under unknown integration order.
 #'
 #' Bootstrap critical values are computed under H0 using residual resampling
-#' on a bootstrap sub-sample of \code{sizecontrol + 6 * sizecontrol - 1}
-#' regression observations, with rolling windows of \code{6 * sizecontrol}
+#' on a bootstrap sub-sample of \code{sizecontrol + boot_window - 1}
+#' regression observations, with rolling windows of \code{boot_window}
 #' observations. The critical value is a percentile of the maximum Wald
 #' statistic over that sub-sample, so the nominal level refers to a period of
 #' \code{sizecontrol} observations and not to the whole sample (Shi, Hurn &
@@ -157,29 +157,13 @@
 #'   Phillips (2020). The Wald statistics, which are deterministic, can be
 #'   compared directly. Conclusions should be stable across seeds when
 #'   \code{boot >= 499}.
-#' @param sizecontrol
-#'   Size-control parameter (integer, default \code{12}), as in Shi, Hurn &
-#'   Phillips (2020) and in the Stata command of Baum et al. (2022). The
-#'   bootstrap window width is \code{sizecontrol * 6} regression observations
-#'   and the bootstrap sub-sample covers
-#'   \code{sizecontrol + sizecontrol * 6 - 1} observations. The critical values
-#'   control the size of the test over a period of \code{sizecontrol}
-#'   observations (for example, 12 for one year of monthly data); over a longer
-#'   sample the probability of at least one exceedance is larger. The bootstrap
-#'   window equals \code{window} only when \code{window = 6 * sizecontrol}.
-#'   Must satisfy \code{7 * sizecontrol <= nrow(data) - 2 * (p + d) + 1}.
-#' @param boot_window
-#'   Width of the rolling windows used in the bootstrap, in regression
-#'   observations. The default, \code{NULL}, uses \code{6 * sizecontrol}, as the
-#'   Stata command does. Set \code{boot_window = window} to use bootstrap
-#'   windows of the same width as the test windows, as in Shi, Hurn & Phillips
-#'   (2020), where the bootstrap sample has \code{boot_window + sizecontrol - 1}
-#'   observations and the critical values control the size of the test over
-#'   \code{sizecontrol} consecutive windows. To control the size over the whole
-#'   sample, set \code{boot_window = window} and \code{sizecontrol} equal to the
-#'   number of windows, \code{nrow(data) - window - p - d + 1}. Must satisfy
-#'   \code{sizecontrol + boot_window <= nrow(data) - 2 * (p + d) + 1} and exceed
-#'   the number of regressors per equation.
+#' @param sizecontrol Number of observations over which the size of the test is
+#'   controlled. The bootstrap sample has \code{boot_window + sizecontrol - 1}
+#'   regression observations.
+#' @param boot_window Width of the rolling windows used in the bootstrap, in
+#'   regression observations. The default, \code{NULL}, uses \code{window}, as
+#'   in Shi, Hurn and Phillips (2020). Set \code{boot_window = 6 * sizecontrol}
+#'   to reproduce the behaviour of version 1.1.1.
 #' @param trend
 #'   Logical. If \code{TRUE}, a linear time trend is included in the VAR
 #'   (default \code{FALSE}).
@@ -347,29 +331,19 @@ tvgc <- function(data, p = 2, d = 1, window = NULL, boot = 199, seed = 123L,
   if (wwid <= n_par)
     stop(sprintf("'window' (%d) must exceed the number of regressors per equation (%d).",
                  wwid, n_par), call. = FALSE)
-  bw_default <- is.null(boot_window)
-  if (!bw_default && !.is_count(boot_window, 1L))
+  # Default (Shi, Hurn & Phillips 2020): bootstrap windows as wide as the
+  # minimum window used on the data.
+  if (is.null(boot_window)) boot_window <- wwid
+  if (!.is_count(boot_window, 1L))
     stop("'boot_window' must be NULL or a positive integer.", call. = FALSE)
-  wwid_b <- if (bw_default) sc * 6L else as.integer(boot_window)
-  if (!bw_default) {
-    if (wwid_b <= n_par)
-      stop(sprintf("'boot_window' (%d) must exceed the number of regressors per equation (%d).",
-                   wwid_b, n_par), call. = FALSE)
-    if (sc + wwid_b > Tobs - 2L * (p + d) + 1L)
-      stop(sprintf(paste("'sizecontrol' + 'boot_window' (%d) is too large for %d observations:",
-                         "it must not exceed nrow(data) - 2 * (p + d) + 1 = %d."),
-                   sc + wwid_b, Tobs, Tobs - 2L * (p + d) + 1L), call. = FALSE)
-  }
-  max_sc <- if (bw_default) (Tobs - 2L * (p + d) + 1L) %/% 7L else sc
-  if (sc > max_sc)
-    stop(sprintf(paste("'sizecontrol' (%d) is too large for %d observations:",
-                       "the bootstrap needs 7 * sizecontrol <= nrow(data) - 2 * (p + d) + 1,",
-                       "so the maximum is %d."), sc, Tobs, max_sc), call. = FALSE)
-  min_sc <- if (bw_default) ceiling((n_par + lag_start) / 6) else 1L
-  if (sc < min_sc)
-    stop(sprintf(paste("'sizecontrol' (%d) is too small: bootstrap windows would not",
-                       "have more observations than regressors. Use sizecontrol >= %d."),
-                 sc, min_sc), call. = FALSE)
+  wwid_b <- as.integer(boot_window)
+  if (wwid_b <= n_par)
+    stop(sprintf("'boot_window' (%d) must exceed the number of regressors per equation (%d).",
+                 wwid_b, n_par), call. = FALSE)
+  if (sc + wwid_b > Tobs - 2L * (p + d) + 1L)
+    stop(sprintf(paste("'sizecontrol' + 'boot_window' (%d) is too large for %d observations:",
+                       "it must not exceed nrow(data) - 2 * (p + d) + 1 = %d."),
+                 sc + wwid_b, Tobs, Tobs - 2L * (p + d) + 1L), call. = FALSE)
   
   # ---------- random number generation --------------------------------------
   # One seed per (variable, replication): critical values do not depend on the
@@ -620,7 +594,7 @@ tvgc <- function(data, p = 2, d = 1, window = NULL, boot = 199, seed = 123L,
   # ---------- Stage 2: Bootstrap critical values ----------------------------
   #
   # Bootstrap design (size control through `sizecontrol`):
-  #   - Bootstrap window width : wwid_b = sizecontrol * 6
+  #   - Bootstrap window width : wwid_b = boot_window (default: window)
   #   - Sub-sample length      : full_b = sizecontrol + wwid_b - 1 regression rows,
 #     preceded by p + d rows that only provide lags; window t_b starts at row
 #     lag_start + t_b - 1, as in the main stage.
@@ -1049,6 +1023,15 @@ tvgc_plot <- function(res, dates = NULL, pct = 95, vars = NULL) {
       periodos <- data.frame(inicio = NA, fin = NA)[0, ]
     }
     
+    # Widen each block by half an observation on both sides, so that an episode
+    # of a single observation is visible; stay inside the plotted range.
+    if (nrow(periodos) > 0 && nrow(df_wald) > 1) {
+      half  <- stats::median(diff(as.numeric(df_wald$Date))) / 2
+      rango <- range(df_wald$Date)
+      periodos$inicio <- pmax(periodos$inicio - half, rango[1])
+      periodos$fin    <- pmin(periodos$fin + half, rango[2])
+    }
+    
     # ---- Y-axis: 4-6 ticks --------------------------------------------------
     # Include cv in max_y so the critical value line is never clipped
     max_y <- max(c(df_wald$wald, cv_val), na.rm = TRUE)
@@ -1069,24 +1052,6 @@ tvgc_plot <- function(res, dates = NULL, pct = 95, vars = NULL) {
     y_params    <- .pick_step(max_y)
     y_step      <- y_params$step
     upper_limit <- y_params$upper
-    
-    # ---- Legend position: avoid top-right if Wald is high there -------------
-    # Compare mean Wald in the right 30% of the series vs left 70%
-    n_obs    <- nrow(df_wald)
-    cutoff   <- floor(0.70 * n_obs)
-    mean_right <- if (cutoff < n_obs)
-      mean(df_wald$wald[(cutoff + 1):n_obs], na.rm = TRUE) else 0
-    mean_left  <- if (cutoff > 0)
-      mean(df_wald$wald[1:cutoff], na.rm = TRUE) else 0
-    
-    # Place legend in the corner with the lower average Wald
-    if (mean_right <= mean_left) {
-      leg_pos  <- c(0.97, 0.97)   # top-right
-      leg_just <- c("right", "top")
-    } else {
-      leg_pos  <- c(0.03, 0.97)   # top-left
-      leg_just <- c("left", "top")
-    }
     
     # ---- Build plot ---------------------------------------------------------
     p <- ggplot2::ggplot(df_wald, ggplot2::aes(x = Date)) +
@@ -1139,8 +1104,7 @@ tvgc_plot <- function(res, dates = NULL, pct = 95, vars = NULL) {
         panel.grid.minor     = ggplot2::element_line(color = "grey98",
                                                      linewidth = 0.1),
         plot.title           = ggplot2::element_text(face = "bold", size = 13),
-        legend.position      = leg_pos,
-        legend.justification = leg_just,
+        legend.position      = "bottom",
         legend.background    = ggplot2::element_rect(fill  = "white",
                                                      color = NA),
         legend.margin        = ggplot2::margin(2, 6, 2, 2),

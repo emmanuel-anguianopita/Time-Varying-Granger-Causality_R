@@ -1,3 +1,13 @@
+# tvgc 1.1.2
+
+## Changes that affect results
+
+* The bootstrap windows now default to `window`, as in Shi, Hurn and Phillips (2020), instead of `6 * sizecontrol`. Critical values change when `window != 6 * sizecontrol`; use `boot_window = 6 * sizecontrol` to reproduce version 1.1.1. The Wald statistics are unchanged.
+
+## Plotting
+
+* `tvgc_plot()` shades episodes of a single observation and places the legend below the plot.
+
 # tvgc 1.1.1
 
 ## Changes that affect results
