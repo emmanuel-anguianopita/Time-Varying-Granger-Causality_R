@@ -4,6 +4,10 @@
 
 * The bootstrap windows now default to `window`, as in Shi, Hurn and Phillips (2020), instead of `6 * sizecontrol`. Critical values change when `window != 6 * sizecontrol`; use `boot_window = 6 * sizecontrol` to reproduce version 1.1.1. The Wald statistics are unchanged.
 
+## Dating
+
+* New function `tvgc_dates()` dates the episodes in which the Wald statistic exceeds the bootstrap critical value, with an optional minimum duration.
+
 ## Plotting
 
 * `tvgc_plot()` shades episodes of a single observation and places the legend below the plot.

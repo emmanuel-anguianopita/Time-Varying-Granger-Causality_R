@@ -9,6 +9,7 @@ The function follows the structure of the `Stata` command `tvgc` described in Ba
 ## What's new in version 1.1.2
 
 - The bootstrap windows now default to `window`, as in Shi, Hurn & Phillips (2020), instead of `6 * sizecontrol`. Critical values change whenever `window` differs from `6 * sizecontrol`; the Wald statistics do not. Use `boot_window = 6 * sizecontrol` to reproduce version 1.1.1.
+- New function `tvgc_dates()` returns the start, end and duration of each episode of Granger causality.
 - `tvgc_plot()` shades rejection episodes of a single observation and places the legend below the plot.
 
 See `NEWS.md` for the full history.
@@ -102,6 +103,15 @@ plots$lm1_RE      # recursive evolving window for lm1
 ```
 
 `tvgc_plot()` returns a list of `ggplot2` objects named `<variable>_FE`, `<variable>_RW` and `<variable>_RE`. Here `RW` is the rolling scheme, stored as `RO` in `res$mats`. Arguments: `pct` (90, 95 or 99), `dates` (vector with one date per observation; if `NULL` the x axis is the observation index), `vars` (subset of tested variables).
+
+## Dating the episodes
+
+```r
+tvgc_dates(res, dates = dates, pct = 95)
+tvgc_dates(res, dates = dates, vars = "lm1", min_duration = 3)
+```
+
+An episode is a run of consecutive observations in which the Wald statistic exceeds the bootstrap critical value. The result has one row per episode: `variable`, `scheme` (`FE`, `RW`, `RE`), `start`, `end`, `duration`, `peak`, `max_wald` and `cv`. Each date is the last observation of the corresponding window. `min_duration` drops shorter episodes (default 1, which keeps all).
 
 ## Arguments of `tvgc()`
 

@@ -1166,3 +1166,67 @@ tvgc_plot <- function(res, dates = NULL, pct = 95, vars = NULL) {
   
   invisible(plots)
 }
+
+#' Date the episodes of Granger causality
+#'
+#' An episode is a run of consecutive observations in which the Wald statistic
+#' exceeds the bootstrap critical value. Each date is the last observation of
+#' the corresponding window.
+#'
+#' @param res An object returned by \code{\link{tvgc}}.
+#' @param dates Optional vector with one date per observation of the data. If
+#'   \code{NULL}, observation indices are reported.
+#' @param pct Critical value level: 90, 95 or 99.
+#' @param vars Tested variables (names or indices). \code{NULL} uses all.
+#' @param min_duration Shortest episode to report, in observations.
+#'
+#' @return A data frame with one row per episode and the columns
+#'   \code{variable}, \code{scheme} (\code{FE}, \code{RW}, \code{RE}),
+#'   \code{start}, \code{end}, \code{duration}, \code{peak} (date of the largest
+#'   statistic), \code{max_wald} and \code{cv}. It has no rows if there are no
+#'   episodes.
+#' @export
+tvgc_dates <- function(res, dates = NULL, pct = 95, vars = NULL,
+                       min_duration = 1) {
+  if (!inherits(res, "tvgc")) stop("'res' must be an object returned by tvgc().")
+  if (length(pct) != 1L || !pct %in% c(90, 95, 99)) stop("pct must be 90, 95, or 99")
+  if (!is.numeric(min_duration) || length(min_duration) != 1L ||
+      !is.finite(min_duration) || min_duration < 1)
+    stop("'min_duration' must be a number of at least 1.")
+  xnames <- rownames(res$stats)
+  idx <- if (is.null(vars)) seq_along(xnames) else
+    if (is.numeric(vars)) as.integer(vars) else match(vars, xnames)
+  if (anyNA(idx) || any(idx < 1L | idx > length(xnames)))
+    stop("'vars' not found. Available: ", paste(xnames, collapse = ", "), ".")
+
+  cv_mat <- res[[paste0("cv", pct)]]
+  n      <- length(res$mats[[1L]]$FE)
+  obs    <- res$lag_start + res$window - 2L + seq_len(n)
+  if (!is.null(dates) && length(dates) < max(obs))
+    stop("'dates' is shorter than the series length")
+  x <- if (is.null(dates)) obs else dates[obs]
+
+  out <- list()
+  keys <- c(FE = "FE", RW = "RO", RE = "RE")
+  for (i in idx) {
+    for (j in seq_along(keys)) {
+      wald <- res$mats[[i]][[keys[[j]]]]
+      cv   <- unname(cv_mat[i, j])
+      runs <- rle(is.finite(wald) & is.finite(cv) & wald > cv)
+      last  <- cumsum(runs$lengths)
+      first <- last - runs$lengths + 1L
+      for (k in which(runs$values & runs$lengths >= min_duration)) {
+        s    <- first[k]:last[k]
+        peak <- s[which.max(wald[s])]
+        out[[length(out) + 1L]] <- data.frame(
+          variable = xnames[i], scheme = names(keys)[j],
+          start = x[first[k]], end = x[last[k]], duration = runs$lengths[k],
+          peak = x[peak], max_wald = unname(wald[peak]), cv = cv)
+      }
+    }
+  }
+  if (length(out)) return(do.call(rbind, out))
+  data.frame(variable = character(0), scheme = character(0), start = x[0],
+             end = x[0], duration = integer(0), peak = x[0],
+             max_wald = numeric(0), cv = numeric(0))
+}
